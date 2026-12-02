@@ -58,6 +58,14 @@ config COMP_WEBRTC_AEC_STUB
 	  that passes microphone audio through without modification.
 endchoice
 
+config WEBRTC_AEC_STUB_TEST_LFO
+	bool "DNM: stub applies a slow triangle gain to the mic"
+	depends on COMP_WEBRTC_AEC_STUB
+	help
+	  Test only. The stub scales the mic by a gain that ramps 0 -> 1 -> 0
+	  over 4 s, so the AEC output audibly pulses while the raw mic does not.
+	  Proves the topology routes audio through the AEC.
+
 config WEBRTC_AEC_PERF_TELEMETRY
 	bool "Enable AEC3 cycle profiling telemetry via printk"
 	default y
