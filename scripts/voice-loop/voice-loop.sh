@@ -24,8 +24,14 @@ ENV_FILE=${VOICE_LOOP_ENV:-$HERE/voice-loop.env}
 # shellcheck source=/dev/null
 [ -f "$ENV_FILE" ] && . "$ENV_FILE"
 
+# xt-clang is the default toolchain (HiFi4 code and hardware float); USE_ZEPHYR_SDK=1 builds with the SDK compiler
+if [ -z "${USE_ZEPHYR_SDK:-}" ]; then
+	# shellcheck source=/dev/null
+	. "$HERE/xt-env.sh"
+fi
+
 : "${WEST_TOP:=$(cd "$SOF_TOP/.." && pwd)}"
-: "${BUILD_CMD:=$SOF_TOP/scripts/xtensa-build-zephyr.py imx8m-ipc4 -o $HERE/lfo.conf}"
+: "${BUILD_CMD:=$SOF_TOP/scripts/xtensa-build-zephyr.py imx8m-ipc4 -o $SOF_TOP/app/imx8mp_voice_stubs.conf -o $HERE/lfo.conf}"
 : "${FW_IMAGE:=$WEST_TOP/build-imx8m-ipc4/zephyr/zephyr.ri}"
 : "${TPLG_NAME:=sof-imx8mp-wm8960-aec}"
 : "${OUT_DIR:=$HERE/out}"
