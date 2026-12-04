@@ -3,3 +3,4 @@ out/
 webrtc_offline
 out/
 speech/
+rnnoise_offline

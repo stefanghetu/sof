@@ -166,9 +166,17 @@ def run(cfg, sig, d):
     i16 = lambda x: np.clip(x * 32768, -32768, 32767).astype(np.int16)
     i16(sig["mic"]).tofile(f"{d}/mic.raw")
     i16(sig["far"]).tofile(f"{d}/far.raw")
-    subprocess.run([os.environ.get("WEBRTC_OFFLINE", os.path.join(HERE, "webrtc_offline")), aec, ns, delay, supp, level, f"{d}/mic.raw", f"{d}/far.raw",
-                    f"{d}/out.raw"], check=True)
-    return np.fromfile(f"{d}/out.raw", np.int16).astype(float) / 32768
+    rnn = ns == "rnn"   # RNNoise runs at 48 kHz after the AEC (rnnoise_offline, see rnnoise_offline.c)
+    subprocess.run([os.environ.get("WEBRTC_OFFLINE", os.path.join(HERE, "webrtc_offline")), aec, "none" if rnn else ns,
+                    delay, supp, level, f"{d}/mic.raw", f"{d}/far.raw", f"{d}/out.raw"], check=True)
+    out = np.fromfile(f"{d}/out.raw", np.int16).astype(float) / 32768
+    if rnn:
+        i16(vm.resample(out, R, 48000)).tofile(f"{d}/o48.raw")
+        subprocess.run([os.environ.get("RNNOISE_OFFLINE", os.path.join(HERE, "rnnoise_offline")), f"{d}/o48.raw",
+                        f"{d}/r48.raw"], check=True)
+        r = vm.resample(np.fromfile(f"{d}/r48.raw", np.int16).astype(float) / 32768, 48000, R)
+        out = np.pad(r, (0, max(0, len(out) - len(r))))[:len(out)]
+    return out
 
 
 def main():

@@ -66,3 +66,22 @@ residual echo suppressor is not engaging. The adaptation step size trades echo r
 (float AEC + NS, echo scenario: step 0.3 gives 15.5 dB and PESQ 2.58, step 1.2 gives 22.3 dB and PESQ 1.93).
 The classic NS barely changes PESQ and STOI at 6.7 dB SNR; it removes noise but does not improve intelligibility.
 `rnnoise_offline.c` runs RNNoise (webrtc_ns2) for comparison: strong on steady noise, no gain on babble or tones.
+
+### Tuned settings (real speech, each backend swept, 4 Dec 2026)
+
+Float AEC: delay 0 to 1 ms (2 ms or more collapses to ERLE 2 dB on the 4 ms path). Step size 0.3 gives ERLE 15.5 dB
+and PESQ 2.58; 0.5 gives 18.8 dB and 2.30; 0.8 gives 21.3 dB and 2.13. A real trade-off between echo and double talk.
+AECm: delay 0 and comfort noise on give ERLE 44.4 dB, PESQ 1.70 (10 ms: 20.8 dB, 1.56); its double talk stays poor.
+
+Noise suppression, NR dB / PESQ / STOI (input STOI in brackets):
+
+| noise | classic level 1 | classic level 3 | RNNoise |
+| --- | --- | --- | --- |
+| steady fan (0.576) | 11.2 / 1.19 / 0.591 | 18.5 / 1.30 / 0.574 | 49.2 / 1.35 / 0.649 |
+| crowd murmur (0.561) | 8.2 / 1.22 / 0.557 | 11.0 / 1.19 / 0.546 | 0.4 / 1.23 / 0.569 |
+| clicks (0.538) | 3.4 / 1.07 / 0.543 | 3.2 / 1.07 / 0.541 | 0.1 / 1.07 / 0.557 |
+| music-like tones (0.798) | 12.0 / 1.54 / 0.787 | 20.8 / 1.48 / 0.764 | 0.0 / 1.50 / 0.760 |
+
+Level 1 is the best compromise for the classic NS: higher levels remove more noise and lower the intelligibility (STOI).
+NSx matches the float NS within 0.1 dB. RNNoise (after the AEC, via 48 kHz) is the only one that raises STOI on steady
+noise, and it also edges the classic NS on murmur and clicks; it loses on sustained tones, which look like a voice to it.
