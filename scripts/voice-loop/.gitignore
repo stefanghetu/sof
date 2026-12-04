@@ -4,3 +4,4 @@ webrtc_offline
 out/
 speech/
 rnnoise_offline
+aec3_offline

@@ -85,3 +85,17 @@ Noise suppression, NR dB / PESQ / STOI (input STOI in brackets):
 Level 1 is the best compromise for the classic NS: higher levels remove more noise and lower the intelligibility (STOI).
 NSx matches the float NS within 0.1 dB. RNNoise (after the AEC, via 48 kHz) is the only one that raises STOI on steady
 noise, and it also edges the classic NS on murmur and clicks; it loses on sustained tones, which look like a voice to it.
+
+### AEC3 against the tuned float AEC (host, real speech)
+
+`build_aec3.sh` builds AEC3 with the SOF wrapper on the host (g++, SSE2/AVX2); `eval.py` takes `aec3` as the AEC.
+ERLE dB / PESQ in double talk / PESQ near-end only (the near-only window is clean for both: 4.4 to 4.5):
+
+| scenario | no AEC | float AEC (delay 0) | AEC3 | AEC3 high suppression |
+| --- | --- | --- | --- | --- |
+| echo | 0 / 1.15 | 15.4 / 1.93 | 15.9 / 1.32 | 17.4 / 1.30 |
+| echo through a clipping speaker | 0 / 1.18 | 10.7 / 1.60 | 30.9 / 1.28 | 34.2 / 1.29 |
+
+AEC3 finds the delay itself (0 and 4 ms give identical output), so it has no delay cliff. It removes far more of a
+distorted echo, but in double talk it keeps less of the talker than the float AEC. It does not beat the tuned float AEC
+on the linear echo. A port to the firmware needs a C library for libc++ that Zephyr's minimal libc does not provide.

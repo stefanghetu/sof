@@ -167,8 +167,16 @@ def run(cfg, sig, d):
     i16(sig["mic"]).tofile(f"{d}/mic.raw")
     i16(sig["far"]).tofile(f"{d}/far.raw")
     rnn = ns == "rnn"   # RNNoise runs at 48 kHz after the AEC (rnnoise_offline, see rnnoise_offline.c)
-    subprocess.run([os.environ.get("WEBRTC_OFFLINE", os.path.join(HERE, "webrtc_offline")), aec, "none" if rnn else ns,
-                    delay, supp, level, f"{d}/mic.raw", f"{d}/far.raw", f"{d}/out.raw"], check=True)
+    wo = os.environ.get("WEBRTC_OFFLINE", os.path.join(HERE, "webrtc_offline"))
+    if aec == "aec3":   # AEC3 through the SOF wrapper (aec3_offline, build_aec3.sh); supp>1 is its high suppression
+        subprocess.run([os.path.join(HERE, "aec3_offline"), delay, "1" if int(supp) > 1 else "0", "12",
+                        f"{d}/mic.raw", f"{d}/far.raw", f"{d}/out.raw"], check=True)
+        if ns not in ("none", "rnn"):
+            os.replace(f"{d}/out.raw", f"{d}/mid.raw")
+            subprocess.run([wo, "none", ns, "0", "1", level, f"{d}/mid.raw", f"{d}/far.raw", f"{d}/out.raw"], check=True)
+    else:
+        subprocess.run([wo, aec, "none" if rnn else ns, delay, supp, level, f"{d}/mic.raw", f"{d}/far.raw",
+                        f"{d}/out.raw"], check=True)
     out = np.fromfile(f"{d}/out.raw", np.int16).astype(float) / 32768
     if rnn:
         i16(vm.resample(out, R, 48000)).tofile(f"{d}/o48.raw")
