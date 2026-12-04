@@ -168,3 +168,13 @@ config WEBRTC_AEC_DELAY_AGNOSTIC
 	  an exact msInSndCardBuf hint.
 
 endif # COMP_WEBRTC_AEC
+
+config WEBRTC_PERF_CYCLES
+	bool "DNM: print cycles per process() call of the WebRTC modules"
+	depends on COMP_WEBRTC_AEC || COMP_WEBRTC_NS
+	select INIT_STACKS
+	select THREAD_STACK_INFO
+	help
+	  Test only. Every 1000 calls the AEC and NS modules print the min,
+	  average and max cycles of one process() call, and how many calls were
+	  over the 0.5 ms budget, with printk.

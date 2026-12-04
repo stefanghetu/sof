@@ -3,6 +3,13 @@
 menu "Processing modules"
 	visible if COMP_MODULE_ADAPTER
 
+	config MODULE_ADAPTER_PERF_CYCLES
+		bool "DNM: print cycles per copy() call of every module"
+		select INIT_STACKS
+		help
+		  Test only. Every 1000 calls each module prints the average and
+		  maximum cycles of its copy() call, to see where the LL load goes.
+
 	config MODULE_MEMORY_API_CONTAINER_CHUNK_SIZE
 		int "Number of memory containers to allocate at once"
 		default 16

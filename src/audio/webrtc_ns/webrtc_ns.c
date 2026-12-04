@@ -20,6 +20,7 @@
 #include <stdint.h>
 #include <math.h>
 #include "webrtc_ns.h"
+#include "../webrtc_perf.h"
 
 /* UUID registered in uuid-registry.txt. */
 SOF_DEFINE_REG_UUID(webrtc_ns);
@@ -430,10 +431,12 @@ __cold static int webrtc_ns_free(struct processing_module *mod)
 	return 0;
 }
 
+WEBRTC_PERF_WRAP(webrtc_ns, webrtc_ns_process)
+
 static const struct module_interface webrtc_ns_interface = {
 	.init    = webrtc_ns_init,
 	.prepare = webrtc_ns_prepare,
-	.process = webrtc_ns_process,
+	.process = WEBRTC_PERF_PROCESS(webrtc_ns, webrtc_ns_process),
 	.reset   = webrtc_ns_reset,
 	.free    = webrtc_ns_free,
 };

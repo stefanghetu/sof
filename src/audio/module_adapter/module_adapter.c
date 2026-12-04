@@ -682,7 +682,7 @@ static int module_adapter_sink_source_copy(struct comp_dev *dev)
 	return ret;
 }
 
-int module_adapter_copy(struct comp_dev *dev)
+static int module_adapter_copy_inner(struct comp_dev *dev)
 {
 	comp_dbg(dev, "start");
 
@@ -693,6 +693,55 @@ int module_adapter_copy(struct comp_dev *dev)
 
 	return module_adapter_sink_source_copy(dev);
 }
+
+#if CONFIG_MODULE_ADAPTER_PERF_CYCLES
+#include <zephyr/sys/printk.h>
+
+#define MPERF_MAX_MODULES	32
+#define MPERF_WINDOW		1000
+
+/* DNM: single core, LL thread only */
+static struct {
+	uint32_t id, n, max;
+	uint64_t sum;
+} mperf[MPERF_MAX_MODULES];
+
+int module_adapter_copy(struct comp_dev *dev)
+{
+	uint32_t t0 = k_cycle_get_32();
+	int ret = module_adapter_copy_inner(dev);
+	uint32_t cycles = k_cycle_get_32() - t0;
+	unsigned int i;
+
+	for (i = 0; i < MPERF_MAX_MODULES; i++)
+		if (!mperf[i].n && !mperf[i].id) {
+			mperf[i].id = dev->ipc_config.id;
+			break;
+		} else if (mperf[i].id == dev->ipc_config.id) {
+			break;
+		}
+	if (i == MPERF_MAX_MODULES)
+		return ret;
+
+	mperf[i].sum += cycles;
+	if (cycles > mperf[i].max)
+		mperf[i].max = cycles;
+	if (++mperf[i].n == MPERF_WINDOW) {
+		printk("[mperf] id=0x%x type=%d avg=%u max=%u\n", dev->ipc_config.id,
+		       dev->ipc_config.type, (uint32_t)(mperf[i].sum / MPERF_WINDOW), mperf[i].max);
+		mperf[i].n = 0;
+		mperf[i].sum = 0;
+		mperf[i].max = 0;
+	}
+
+	return ret;
+}
+#else
+int module_adapter_copy(struct comp_dev *dev)
+{
+	return module_adapter_copy_inner(dev);
+}
+#endif
 
 int module_adapter_trigger(struct comp_dev *dev, int cmd)
 {

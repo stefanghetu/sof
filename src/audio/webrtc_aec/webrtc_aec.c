@@ -22,6 +22,7 @@
 #include <errno.h>
 #include <stdint.h>
 #include "webrtc_aec.h"
+#include "../webrtc_perf.h"
 
 #if !CONFIG_COMP_WEBRTC_AEC_STUB
 #include <signal_processing_library.h>
@@ -890,11 +891,13 @@ static bool webrtc_aec_is_ready_to_process(struct processing_module *mod,
 	return false;
 }
 
+WEBRTC_PERF_WRAP(webrtc_aec, webrtc_aec_process)
+
 static const struct module_interface webrtc_aec_interface = {
 	.init                = webrtc_aec_init,
 	.prepare             = webrtc_aec_prepare,
 	.is_ready_to_process = webrtc_aec_is_ready_to_process,
-	.process             = webrtc_aec_process,
+	.process             = WEBRTC_PERF_PROCESS(webrtc_aec, webrtc_aec_process),
 	.set_configuration   = webrtc_aec_set_config,
 	.get_configuration   = webrtc_aec_get_config,
 	.reset               = webrtc_aec_reset,
