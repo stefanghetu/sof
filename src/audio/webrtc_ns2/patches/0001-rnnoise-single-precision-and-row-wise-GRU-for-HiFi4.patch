@@ -1,0 +1,420 @@
+diff --git a/src/denoise.c b/src/denoise.c
+index ea0ffb3..f89e03c 100644
+--- a/src/denoise.c
++++ b/src/denoise.c
+@@ -41,6 +41,13 @@
+ #include "rnn.h"
+ #include "rnn_data.h"
+ 
++/* single-precision FPU only: float math in the frame path */
++#ifdef FLOAT_APPROX
++#include <math.h>
++#define sqrt sqrtf
++#define log10 log10f
++#endif
++
+ #define FRAME_SIZE_SHIFT 2
+ #define FRAME_SIZE (120<<FRAME_SIZE_SHIFT)
+ #define WINDOW_SIZE (2*FRAME_SIZE)
+@@ -179,12 +186,12 @@ static int check_init(DenoiseScratch *sc) {
+   int i;
+   if (!common.init) {
+     for (i=0;i<FRAME_SIZE;i++)
+-      common.half_window[i] = sin(.5*M_PI*sin(.5*M_PI*(i+.5)/FRAME_SIZE) * sin(.5*M_PI*(i+.5)/FRAME_SIZE));
++      common.half_window[i] = sin(.5f*M_PI*sin(.5f*M_PI*(i+.5f)/FRAME_SIZE) * sin(.5f*M_PI*(i+.5f)/FRAME_SIZE));
+     for (i=0;i<NB_BANDS;i++) {
+       int j;
+       for (j=0;j<NB_BANDS;j++) {
+-        common.dct_table[i*NB_BANDS + j] = cos((i+.5)*j*M_PI/NB_BANDS);
+-        if (j==0) common.dct_table[i*NB_BANDS + j] *= sqrt(.5);
++        common.dct_table[i*NB_BANDS + j] = cos((i+.5f)*j*M_PI/NB_BANDS);
++        if (j==0) common.dct_table[i*NB_BANDS + j] *= sqrt(.5f);
+       }
+     }
+     common.init = 1;
+@@ -206,7 +213,7 @@ static void dct(DenoiseScratch *sc, float *out, const float *in) {
+     for (j=0;j<NB_BANDS;j++) {
+       sum += in[j] * common.dct_table[j*NB_BANDS + i];
+     }
+-    out[i] = sum*sqrt(2./22);
++    out[i] = sum*sqrt(2.f/22);
+   }
+ }
+ 
+@@ -220,7 +227,7 @@ static void idct(DenoiseScratch *sc, float *out, const float *in) {
+     for (j=0;j<NB_BANDS;j++) {
+       sum += in[j] * common.dct_table[i*NB_BANDS + j];
+     }
+-    out[i] = sum*sqrt(2./22);
++    out[i] = sum*sqrt(2.f/22);
+   }
+ }
+ #endif
+@@ -240,6 +247,28 @@ static void forward_transform(DenoiseScratch *sc, kiss_fft_cpx *out, const float
+   }
+ }
+ 
++/* Two real windows with a single complex FFT: z = a + j*b, then split by conjugate symmetry. */
++static void forward_transform2(DenoiseScratch *sc, kiss_fft_cpx *outa, const float *a,
++                               kiss_fft_cpx *outb, const float *b) {
++  int i;
++  kiss_fft_cpx *x = sc->fft_x;
++  kiss_fft_cpx *y = sc->fft_y;
++  if (check_init(sc) < 0) return;
++  for (i=0;i<WINDOW_SIZE;i++) {
++    x[i].r = a[i];
++    x[i].i = b[i];
++  }
++  rnn_fft(sc->kfft, x, y, 0);
++  for (i=0;i<FREQ_SIZE;i++) {
++    kiss_fft_cpx z1 = y[i];
++    kiss_fft_cpx z2 = y[i ? WINDOW_SIZE - i : 0];
++    outa[i].r = .5f*(z1.r + z2.r);
++    outa[i].i = .5f*(z1.i - z2.i);
++    outb[i].r = .5f*(z1.i + z2.i);
++    outb[i].i = .5f*(z2.r - z1.r);
++  }
++}
++
+ static void inverse_transform(DenoiseScratch *sc, float *out, const kiss_fft_cpx *in) {
+   int i;
+   kiss_fft_cpx *x = sc->fft_x;
+@@ -378,14 +407,18 @@ static int compute_frame_features(DenoiseState *st, kiss_fft_cpx *X, kiss_fft_cp
+   float *ceps_0, *ceps_1, *ceps_2;
+   float spec_variability = 0;
+   float Ly[NB_BANDS];
+-  float *p = (float *)st->scratch->fft_y;
++  float *p_unused = (float *)st->scratch->fft_y; (void)p_unused;
+   float *pitch_buf = (float *)st->scratch->fft_y;
+   int pitch_index;
+   float gain;
+   float *(pre[1]);
+   float tmp[NB_BANDS];
+   float follow, logMax;
+-  frame_analysis(st, X, Ex, in);
++  float *wa = (float *)X, *wb = (float *)P;  /* 2*FREQ_SIZE floats = one WINDOW_SIZE window each */
++  RNN_COPY(wa, st->analysis_mem, FRAME_SIZE);
++  for (i=0;i<FRAME_SIZE;i++) wa[FRAME_SIZE + i] = in[i];
++  RNN_COPY(st->analysis_mem, in, FRAME_SIZE);
++  apply_window(st->scratch, wa);
+   RNN_MOVE(st->pitch_buf, &st->pitch_buf[FRAME_SIZE], PITCH_BUF_SIZE-FRAME_SIZE);
+   RNN_COPY(&st->pitch_buf[PITCH_BUF_SIZE-FRAME_SIZE], in, FRAME_SIZE);
+   pre[0] = &st->pitch_buf[0];
+@@ -399,27 +432,28 @@ static int compute_frame_features(DenoiseState *st, kiss_fft_cpx *X, kiss_fft_cp
+   st->last_period = pitch_index;
+   st->last_gain = gain;
+   for (i=0;i<WINDOW_SIZE;i++)
+-    p[i] = st->pitch_buf[PITCH_BUF_SIZE-WINDOW_SIZE-pitch_index+i];
+-  apply_window(st->scratch, p);
+-  forward_transform(st->scratch, P, p);
++    wb[i] = st->pitch_buf[PITCH_BUF_SIZE-WINDOW_SIZE-pitch_index+i];
++  apply_window(st->scratch, wb);
++  forward_transform2(st->scratch, X, wa, P, wb);
++  compute_band_energy(Ex, X);
+   compute_band_energy(Ep, P);
+   compute_band_corr(Exp, X, P);
+-  for (i=0;i<NB_BANDS;i++) Exp[i] = Exp[i]/sqrt(.001+Ex[i]*Ep[i]);
++  for (i=0;i<NB_BANDS;i++) Exp[i] = Exp[i]/sqrt(.001f+Ex[i]*Ep[i]);
+   dct(st->scratch, tmp, Exp);
+   for (i=0;i<NB_DELTA_CEPS;i++) features[NB_BANDS+2*NB_DELTA_CEPS+i] = tmp[i];
+-  features[NB_BANDS+2*NB_DELTA_CEPS] -= 1.3;
+-  features[NB_BANDS+2*NB_DELTA_CEPS+1] -= 0.9;
+-  features[NB_BANDS+3*NB_DELTA_CEPS] = .01*(pitch_index-300);
++  features[NB_BANDS+2*NB_DELTA_CEPS] -= 1.3f;
++  features[NB_BANDS+2*NB_DELTA_CEPS+1] -= 0.9f;
++  features[NB_BANDS+3*NB_DELTA_CEPS] = .01f*(pitch_index-300);
+   logMax = -2;
+   follow = -2;
+   for (i=0;i<NB_BANDS;i++) {
+-    Ly[i] = log10(1e-2+Ex[i]);
+-    Ly[i] = MAX16(logMax-7, MAX16(follow-1.5, Ly[i]));
++    Ly[i] = log10(1e-2f+Ex[i]);
++    Ly[i] = MAX16(logMax-7, MAX16(follow-1.5f, Ly[i]));
+     logMax = MAX16(logMax, Ly[i]);
+-    follow = MAX16(follow-1.5, Ly[i]);
++    follow = MAX16(follow-1.5f, Ly[i]);
+     E += Ex[i];
+   }
+-  if (!TRAINING && E < 0.04) {
++  if (!TRAINING && E < 0.04f) {
+     /* If there's no audio, avoid messing up the state. */
+     RNN_CLEAR(features, NB_FEATURES);
+     return 1;
+@@ -458,8 +492,8 @@ static int compute_frame_features(DenoiseState *st, kiss_fft_cpx *X, kiss_fft_cp
+     }
+     spec_variability += mindist;
+   }
+-  features[NB_BANDS+3*NB_DELTA_CEPS+1] = spec_variability/CEPS_MEM-2.1;
+-  return TRAINING && E < 0.1;
++  features[NB_BANDS+3*NB_DELTA_CEPS+1] = spec_variability/CEPS_MEM-2.1f;
++  return TRAINING && E < 0.1f;
+ }
+ 
+ static void frame_synthesis(DenoiseState *st, float *out, const kiss_fft_cpx *y) {
+@@ -477,8 +511,8 @@ static void biquad(float *y, float mem[2], const float *x, const float *b, const
+     float xi, yi;
+     xi = x[i];
+     yi = x[i] + mem[0];
+-    mem[0] = mem[1] + (b[0]*(double)xi - a[0]*(double)yi);
+-    mem[1] = (b[1]*(double)xi - a[1]*(double)yi);
++    mem[0] = mem[1] + (b[0]*(float)xi - a[0]*(float)yi);
++    mem[1] = (b[1]*(float)xi - a[1]*(float)yi);
+     y[i] = yi;
+   }
+ }
+@@ -493,14 +527,14 @@ static void pitch_filter(DenoiseScratch *sc, kiss_fft_cpx *X, const kiss_fft_cpx
+   for (i=0;i<NB_BANDS;i++) {
+ #if 0
+     if (Exp[i]>g[i]) r[i] = 1;
+-    else r[i] = Exp[i]*(1-g[i])/(.001 + g[i]*(1-Exp[i]));
++    else r[i] = Exp[i]*(1-g[i])/(.001f + g[i]*(1-Exp[i]));
+     r[i] = MIN16(1, MAX16(0, r[i]));
+ #else
+     if (Exp[i]>g[i]) r[i] = 1;
+-    else r[i] = SQUARE(Exp[i])*(1-SQUARE(g[i]))/(.001 + SQUARE(g[i])*(1-SQUARE(Exp[i])));
++    else r[i] = SQUARE(Exp[i])*(1-SQUARE(g[i]))/(.001f + SQUARE(g[i])*(1-SQUARE(Exp[i])));
+     r[i] = sqrt(MIN16(1, MAX16(0, r[i])));
+ #endif
+-    r[i] *= sqrt(Ex[i]/(1e-8+Ep[i]));
++    r[i] *= sqrt(Ex[i]/(1e-8f+Ep[i]));
+   }
+   interp_band_gain(rf, r);
+   for (i=0;i<FREQ_SIZE;i++) {
+@@ -512,7 +546,7 @@ static void pitch_filter(DenoiseScratch *sc, kiss_fft_cpx *X, const kiss_fft_cpx
+   float norm[NB_BANDS];
+   RNN_CLEAR(normf, FREQ_SIZE);
+   for (i=0;i<NB_BANDS;i++) {
+-    norm[i] = sqrt(Ex[i]/(1e-8+newE[i]));
++    norm[i] = sqrt(Ex[i]/(1e-8f+newE[i]));
+   }
+   interp_band_gain(normf, norm);
+   for (i=0;i<FREQ_SIZE;i++) {
+@@ -534,7 +568,7 @@ float rnnoise_process_frame(DenoiseState *st, float *out, const float *in) {
+   float *gf;
+   float vad_prob = 0;
+   int silence;
+-  static const float a_hp[2] = {-1.99599, 0.99600};
++  static const float a_hp[2] = {-1.99599f, 0.99600f};
+   static const float b_hp[2] = {-2, 1};
+   if (!st->scratch) {
+     st->scratch = (DenoiseScratch *)calloc(1, sizeof(DenoiseScratch));
+@@ -578,20 +612,20 @@ float rnnoise_process_frame(DenoiseState *st, float *out, const float *in) {
+ #if TRAINING
+ 
+ static float uni_rand() {
+-  return rand()/(double)RAND_MAX-.5;
++  return rand()/(float)RAND_MAX-.5f;
+ }
+ 
+ static void rand_resp(float *a, float *b) {
+-  a[0] = .75*uni_rand();
+-  a[1] = .75*uni_rand();
+-  b[0] = .75*uni_rand();
+-  b[1] = .75*uni_rand();
++  a[0] = .75f*uni_rand();
++  a[1] = .75f*uni_rand();
++  b[0] = .75f*uni_rand();
++  b[1] = .75f*uni_rand();
+ }
+ 
+ int main(int argc, char **argv) {
+   int i;
+   int count=0;
+-  static const float a_hp[2] = {-1.99599, 0.99600};
++  static const float a_hp[2] = {-1.99599f, 0.99600f};
+   static const float b_hp[2] = {-2, 1};
+   float a_noise[2] = {0};
+   float b_noise[2] = {0};
+@@ -639,15 +673,15 @@ int main(int argc, char **argv) {
+     if (count==maxCount) break;
+     if ((count%1000)==0) fprintf(stderr, "%d\r", count);
+     if (++gain_change_count > 2821) {
+-      speech_gain = pow(10., (-40+(rand()%60))/20.);
+-      noise_gain = pow(10., (-30+(rand()%50))/20.);
++      speech_gain = pow(10.f, (-40+(rand()%60))/20.f);
++      noise_gain = pow(10.f, (-30+(rand()%50))/20.f);
+       if (rand()%10==0) noise_gain = 0;
+       noise_gain *= speech_gain;
+       if (rand()%10==0) speech_gain = 0;
+       gain_change_count = 0;
+       rand_resp(a_noise, b_noise);
+       rand_resp(a_sig, b_sig);
+-      lowpass = FREQ_SIZE * 3000./24000. * pow(50., rand()/(double)RAND_MAX);
++      lowpass = FREQ_SIZE * 3000.f/24000.f * pow(50.f, rand()/(float)RAND_MAX);
+       for (i=0;i<NB_BANDS;i++) {
+         if (eband5ms[i]<<FRAME_SIZE_SHIFT > lowpass) {
+           band_lp = i;
+@@ -700,15 +734,15 @@ int main(int argc, char **argv) {
+ 
+     frame_analysis(st, Y, Ey, x);
+     frame_analysis(noise_state, N, En, n);
+-    for (i=0;i<NB_BANDS;i++) Ln[i] = log10(1e-2+En[i]);
++    for (i=0;i<NB_BANDS;i++) Ln[i] = log10(1e-2f+En[i]);
+     int silence = compute_frame_features(noisy, X, P, Ex, Ep, Exp, features, xn);
+     pitch_filter(X, P, Ex, Ep, Exp, g);
+     //printf("%f %d\n", noisy->last_gain, noisy->last_period);
+     for (i=0;i<NB_BANDS;i++) {
+-      g[i] = sqrt((Ey[i]+1e-3)/(Ex[i]+1e-3));
++      g[i] = sqrt((Ey[i]+1e-3f)/(Ex[i]+1e-3f));
+       if (g[i] > 1) g[i] = 1;
+       if (silence || i > band_lp) g[i] = -1;
+-      if (Ey[i] < 5e-2 && Ex[i] < 5e-2) g[i] = -1;
++      if (Ey[i] < 5e-2f && Ex[i] < 5e-2f) g[i] = -1;
+       if (vad==0 && noise_gain==0) g[i] = -1;
+     }
+     count++;
+diff --git a/src/kiss_fft.c b/src/kiss_fft.c
+index b3f50b6..7c14a99 100644
+--- a/src/kiss_fft.c
++++ b/src/kiss_fft.c
+@@ -413,7 +413,7 @@ static void compute_twiddles(kiss_twiddle_cpx *twiddles, int nfft)
+    }
+ #else
+    for (i=0;i<nfft;++i) {
+-      const double pi=3.14159265358979323846264338327;
++      const double pi=3.14159265358979323846264338327f;
+       double phase = ( -2*pi /nfft ) * i;
+       kf_cexp(twiddles+i, phase );
+    }
+diff --git a/src/pitch.c b/src/pitch.c
+index 806399b..17e7697 100644
+--- a/src/pitch.c
++++ b/src/pitch.c
+@@ -40,6 +40,13 @@
+ #include "celt_lpc.h"
+ #include "math.h"
+ 
++/* single-precision FPU only: float math in the frame path */
++#ifdef FLOAT_APPROX
++#include <math.h>
++#define sqrt sqrtf
++#define log10 log10f
++#endif
++
+ static void find_best_pitch(opus_val32 *xcorr, opus_val16 *y, int len,
+                             int max_pitch, int *best_pitch
+ #ifdef FIXED_POINT
+diff --git a/src/rnn.c b/src/rnn.c
+index a7ae6a5..94b8e2e 100644
+--- a/src/rnn.c
++++ b/src/rnn.c
+@@ -58,7 +58,7 @@ static OPUS_INLINE float tansig_approx(float x)
+        x=-x;
+        sign=-1;
+     }
+-    i = (int)floor(.5f+25*x);
++    i = (int)(.5f+25*x); /* x >= 0 here, so truncation is floor */
+     x -= .04f*i;
+     y = tansig_table[i];
+     dy = 1-y*y;
+@@ -68,7 +68,7 @@ static OPUS_INLINE float tansig_approx(float x)
+ 
+ static OPUS_INLINE float sigmoid_approx(float x)
+ {
+-   return .5 + .5*tansig_approx(.5*x);
++   return .5f + .5f*tansig_approx(.5f*x);
+ }
+ 
+ static OPUS_INLINE float relu(float x)
+@@ -76,22 +76,36 @@ static OPUS_INLINE float relu(float x)
+    return x < 0 ? 0 : x;
+ }
+ 
++/* sum[0..N) += x * w[0..N): the weights are stored one input per row, so walk them row by row
++ * (sequential reads) instead of column by column (a cache line per weight). */
++static OPUS_INLINE void axpy_w(float *sum, const rnn_weight *w, float x, int N)
++{
++   int i;
++   for (i=0;i<N;i++)
++      sum[i] += w[i]*x;
++}
++
++static void matvec_acc(float *sum, const rnn_weight *w, int stride, const float *x, int M, int N)
++{
++   int j;
++   for (j=0;j<M;j++)
++      axpy_w(sum, w + j*stride, x[j], N);
++}
++
+ static void compute_dense(const DenseLayer *layer, float *output, const float *input)
+ {
+    int i, j;
+    int N, M;
+    int stride;
++   float sum[MAX_NEURONS];
+    M = layer->nb_inputs;
+    N = layer->nb_neurons;
+    stride = N;
+    for (i=0;i<N;i++)
+-   {
+-      /* Compute update gate. */
+-      float sum = layer->bias[i];
+-      for (j=0;j<M;j++)
+-         sum += layer->input_weights[j*stride + i]*input[j];
+-      output[i] = WEIGHTS_SCALE*sum;
+-   }
++      sum[i] = layer->bias[i];
++   matvec_acc(sum, layer->input_weights, stride, input, M, N);
++   for (i=0;i<N;i++)
++      output[i] = WEIGHTS_SCALE*sum[i];
+    if (layer->activation == ACTIVATION_SIGMOID) {
+       for (i=0;i<N;i++)
+          output[i] = sigmoid_approx(output[i]);
+@@ -114,37 +128,33 @@ static void compute_gru(const GRULayer *gru, float *state, const float *input)
+    float z[MAX_NEURONS];
+    float r[MAX_NEURONS];
+    float h[MAX_NEURONS];
++   float sr[MAX_NEURONS];
+    M = gru->nb_inputs;
+    N = gru->nb_neurons;
+    stride = 3*N;
++   /* Update gate. */
+    for (i=0;i<N;i++)
+-   {
+-      /* Compute update gate. */
+-      float sum = gru->bias[i];
+-      for (j=0;j<M;j++)
+-         sum += gru->input_weights[j*stride + i]*input[j];
+-      for (j=0;j<N;j++)
+-         sum += gru->recurrent_weights[j*stride + i]*state[j];
+-      z[i] = sigmoid_approx(WEIGHTS_SCALE*sum);
+-   }
++      z[i] = gru->bias[i];
++   matvec_acc(z, gru->input_weights, stride, input, M, N);
++   matvec_acc(z, gru->recurrent_weights, stride, state, N, N);
++   for (i=0;i<N;i++)
++      z[i] = sigmoid_approx(WEIGHTS_SCALE*z[i]);
++   /* Reset gate. */
+    for (i=0;i<N;i++)
+-   {
+-      /* Compute reset gate. */
+-      float sum = gru->bias[N + i];
+-      for (j=0;j<M;j++)
+-         sum += gru->input_weights[N + j*stride + i]*input[j];
+-      for (j=0;j<N;j++)
+-         sum += gru->recurrent_weights[N + j*stride + i]*state[j];
+-      r[i] = sigmoid_approx(WEIGHTS_SCALE*sum);
++      r[i] = gru->bias[N + i];
++   matvec_acc(r, gru->input_weights + N, stride, input, M, N);
++   matvec_acc(r, gru->recurrent_weights + N, stride, state, N, N);
++   for (i=0;i<N;i++) {
++      r[i] = sigmoid_approx(WEIGHTS_SCALE*r[i]);
++      sr[i] = state[i]*r[i];
+    }
++   /* Output. */
+    for (i=0;i<N;i++)
+-   {
+-      /* Compute output. */
+-      float sum = gru->bias[2*N + i];
+-      for (j=0;j<M;j++)
+-         sum += gru->input_weights[2*N + j*stride + i]*input[j];
+-      for (j=0;j<N;j++)
+-         sum += gru->recurrent_weights[2*N + j*stride + i]*state[j]*r[j];
++      h[i] = gru->bias[2*N + i];
++   matvec_acc(h, gru->input_weights + 2*N, stride, input, M, N);
++   matvec_acc(h, gru->recurrent_weights + 2*N, stride, sr, N, N);
++   for (i=0;i<N;i++) {
++      float sum = h[i];
+       if (gru->activation == ACTIVATION_SIGMOID) sum = sigmoid_approx(WEIGHTS_SCALE*sum);
+       else if (gru->activation == ACTIVATION_TANH) sum = tansig_approx(WEIGHTS_SCALE*sum);
+       else if (gru->activation == ACTIVATION_RELU) sum = relu(WEIGHTS_SCALE*sum);
