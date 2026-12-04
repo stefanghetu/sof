@@ -46,3 +46,23 @@ Delay-agnostic mode (`CONFIG_WEBRTC_AEC_DELAY_AGNOSTIC`) did not converge on the
 
 `--mic-dc 0.03` adds a 3% DC offset to the mic, a typical codec fault. Float AEC + float NS, ERLE and double talk SDR:
 with the HPF 39.8 dB and 15.3 dB, without it 14.1 dB and 6.6 dB (fails). The board configuration uses the real HPF.
+
+## Real speech evaluation (eval.py)
+
+`fetch_speech.sh` downloads two read-sentence recordings (not stored in git). `eval.py` builds scenarios from them
+(echo, echo through a clipping speaker, fan, crowd murmur, clicks, music-like tones, echo plus fan), runs each AEC and
+NS config and prints ERLE, noise reduction, PESQ and STOI. It needs numpy, scipy, pesq and pystoi in a venv.
+
+Baseline, 4 Dec 2026 (narrowband speech, device echo path 4 ms, float AEC delay 0, HPF in front):
+
+| scenario | none | AECm | float AEC | float AEC + float NS |
+| --- | --- | --- | --- | --- |
+| echo, ERLE dB / PESQ | 0 / 1.48 | 20.7 / 1.66 | 15.4 / 2.73 | 15.5 / 2.58 |
+| echo through a clipping speaker | 0 / 1.60 | 26.0 / 1.53 | 10.7 / 2.39 | 10.7 / 2.22 |
+
+With real speech the float AEC reaches 15 dB, not the 39 dB the synthetic bursts suggested. The suppression mode
+(`AEC_SUPPRESSION_LEVEL`) changes nothing in these tests: the output is bit-identical for modes 0, 1 and 2, so the
+residual echo suppressor is not engaging. The adaptation step size trades echo removal against double talk
+(float AEC + NS, echo scenario: step 0.3 gives 15.5 dB and PESQ 2.58, step 1.2 gives 22.3 dB and PESQ 1.93).
+The classic NS barely changes PESQ and STOI at 6.7 dB SNR; it removes noise but does not improve intelligibility.
+`rnnoise_offline.c` runs RNNoise (webrtc_ns2) for comparison: strong on steady noise, no gain on babble or tones.
