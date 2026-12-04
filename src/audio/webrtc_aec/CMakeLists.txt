@@ -105,6 +105,12 @@ else()
       )
     elseif(CONFIG_WEBRTC_AEC_BACKEND_FLOAT)
       add_local_sources(sof webrtc_aec-aec.c webrtc_aec-math.c)
+      if(CONFIG_WEBRTC_AEC_NLP)
+        set_source_files_properties(
+          "${SOF_WEBRTC_APM_SRC_DIR}/webrtc/modules/audio_processing/aec/aec_core.c"
+          TARGET_DIRECTORY modules_sof
+          PROPERTIES COMPILE_DEFINITIONS "WEBRTC_AEC_LINEAR_ONLY=0")
+      endif()
       add_local_sources(sof
         "${SOF_WEBRTC_APM_SRC_DIR}/webrtc/modules/audio_processing/aec/echo_cancellation.c"
         "${SOF_WEBRTC_APM_SRC_DIR}/webrtc/modules/audio_processing/aec/aec_core.c"
