@@ -99,3 +99,18 @@ ERLE dB / PESQ in double talk / PESQ near-end only (the near-only window is clea
 AEC3 finds the delay itself (0 and 4 ms give identical output), so it has no delay cliff. It removes far more of a
 distorted echo, but in double talk it keeps less of the talker than the float AEC. It does not beat the tuned float AEC
 on the linear echo. A port to the firmware needs a C library for libc++ that Zephyr's minimal libc does not provide.
+
+### The residual echo suppressor of the float AEC
+
+The webrtc-apm tree builds the float AEC with `WEBRTC_AEC_LINEAR_ONLY=1`, so the suppression mode never changed the
+output. Built with `-DWEBRTC_AEC_LINEAR_ONLY=0` (`WEBRTC_AEC_NLP` in SOF), ERLE dB / PESQ (double talk) on real speech:
+
+| scenario | linear only | suppressor mode 0 | mode 1 | mode 2 |
+| --- | --- | --- | --- | --- |
+| echo | 15.5 / 2.58 | 54.4 / 2.18 | 70.1 / 1.90 | 92.7 / 1.73 |
+| echo through a clipping speaker | 10.7 / 2.22 | 30.9 / 2.05 | 35.9 / 1.88 | 43.0 / 1.74 |
+
+Without echo the scores do not change. With echo plus a fan the double-talk STOI falls from 0.623 to 0.562.
+A double-talk-aware step size (large with far-end only, small in double talk) was tried first and did nothing: the AEC's own
+near-end flag never fires on these signals. At 16 kHz the AEC only processes 160-sample frames (80 samples compute to zero
+blocks), so its frame cannot be split into 5 ms halves to shorten the tick. `build.sh` takes `EXTRA_CFLAGS` for such builds.

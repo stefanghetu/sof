@@ -6,7 +6,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 APM=${1:-$HERE/../../../../modules/audio/webrtc-apm}
 W=$APM/webrtc
 SPL=$W/common_audio/signal_processing
-cc -O2 -msse2 -o "${OUT:-$HERE/webrtc_offline}" \
+cc -O2 -msse2 $EXTRA_CFLAGS -o "${OUT:-$HERE/webrtc_offline}" \
 	-DWEBRTC_POSIX -DWEBRTC_ARCH_LITTLE_ENDIAN -I"$APM" -I"$W" \
 	"$HERE/webrtc_offline.c" "$HERE/cpu_stub.c" \
 	"$W"/modules/audio_processing/aec/aec_core.c "$W"/modules/audio_processing/aec/aec_core_sse2.c \
