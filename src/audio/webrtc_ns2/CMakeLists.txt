@@ -36,7 +36,7 @@ else()
       "${SOF_RNNOISE_SRC_DIR}/src/celt_lpc.c"
       "${SOF_RNNOISE_SRC_DIR}/src/kiss_fft.c"
       TARGET_DIRECTORY modules_sof
-      PROPERTIES COMPILE_OPTIONS "-Wno-double-promotion;-Wno-implicit-function-declaration;-Wno-unused-function;-DFLOAT_APPROX;-Dmalloc=webrtc_ns2_malloc;-Dcalloc=webrtc_ns2_calloc;-Dfree=webrtc_ns2_free"
+      PROPERTIES COMPILE_OPTIONS "-Wno-double-promotion;-Wno-implicit-function-declaration;-Wno-unused-function;-DFLOAT_APPROX;-O3;-ffast-math;-finline-functions;-funroll-loops;-Dmalloc=webrtc_ns2_malloc;-Dcalloc=webrtc_ns2_calloc;-Dfree=webrtc_ns2_free"
     )
   endif()
 endif()
