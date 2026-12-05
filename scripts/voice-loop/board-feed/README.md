@@ -30,5 +30,7 @@ PCM to the backend DAIs. The reference chain starts at the playback host copier 
 which gives the walk an endpoint. The feed topology does the same with `dai-copier.SAI.sai3.capture`, and the tone
 module (tone-ipc4.c) passes through the source fed by playback and drains the other one.
 
-The normal topology `imx8-wm8960-aec` still lacks that route, so on the EVK the AEC there runs without a reference
-until it gets the same change (and then the HPF and the mic chain are part of the path, which this feed test skips).
+The normal topology `imx8-wm8960-aec` has the same route and the two-pin siggen. Checked on the EVK with the Voice capture
+running through six playback start/stop cycles for 90 s, a capture that joins a running playback, a capture with no
+playback, and 120 s with five playbacks: every byte arrives, no xruns, no DSP faults. This feed test skips the HPF and the
+mic sample-rate converter, which the normal topology has.
