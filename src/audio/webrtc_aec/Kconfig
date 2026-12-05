@@ -170,6 +170,14 @@ config WEBRTC_AEC_NLP
 	  level 0, with double-talk quality (PESQ) down from 2.58 to 2.18; levels 1 and
 	  2 remove more echo and keep less of the talker. It costs more cycles.
 
+config WEBRTC_AEC_TEST_FEED
+	bool "DNM: take the AEC mic from the left and the reference from the right channel of the reference input"
+	depends on WEBRTC_AEC_BACKEND_FLOAT
+	help
+	  Test only, with the imx8-wm8960-aec-feed topology: a stereo playback stream carries a
+	  recorded mic signal (left) and the far end it echoes (right), so clips can be run
+	  through the chain on the board. The codec mic input is ignored.
+
 config WEBRTC_AEC_CONSTRAIN_PARTITIONS
 	int "Float AEC: filter partitions constrained per 64-sample block"
 	depends on WEBRTC_AEC_BACKEND_FLOAT

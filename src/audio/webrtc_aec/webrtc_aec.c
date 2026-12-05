@@ -326,7 +326,11 @@ __cold static int webrtc_aec_prepare(struct processing_module *mod,
 	} else {
 		ref_fmt  = mic_fmt;
 		ref_rate = mic_rate;
+#ifdef CONFIG_WEBRTC_AEC_TEST_FEED
+		cd->ref_channels = 2;	/* the reference pin is bound later and carries mic and far end */
+#else
 		cd->ref_channels = 1;
+#endif
 	}
 
 	if (cd->mic_channels <= 0 || cd->mic_channels > WEBRTC_AEC_CHANNELS_MAX) {
@@ -341,6 +345,10 @@ __cold static int webrtc_aec_prepare(struct processing_module *mod,
 	}
 	/* Optional Kconfig downmix reduces multi-channel far-end convolution load to mono. */
 	cd->effective_ref_ch = (cd->downmix_ref && cd->ref_channels > 1) ? 1 : cd->ref_channels;
+#ifdef CONFIG_WEBRTC_AEC_TEST_FEED
+	if (cd->ref_channels == 2)
+		cd->effective_ref_ch = 1;	/* left is the mic, right the reference, see process() */
+#endif
 	cd->rate = mic_rate;
 
 	/* Backends operate at 16 kHz or 8 kHz natively.
@@ -688,6 +696,16 @@ static int webrtc_aec_process(struct processing_module *mod,
 			memset(&cd->ref_buf[c][cd->buffered_in_frames], 0,
 			       (size_t)n * sizeof(int16_t));
 	}
+
+#ifdef CONFIG_WEBRTC_AEC_TEST_FEED
+	if (cd->ref_channels == 2) {
+		/* the left channel of the reference input is the mic, the right one the far end */
+		memcpy(&cd->mic_buf[0][cd->buffered_in_frames], &cd->ref_buf[0][cd->buffered_in_frames],
+		       (size_t)n * sizeof(int16_t));
+		memcpy(&cd->ref_buf[0][cd->buffered_in_frames], &cd->ref_buf[1][cd->buffered_in_frames],
+		       (size_t)n * sizeof(int16_t));
+	}
+#endif
 
 	cd->buffered_in_frames += n;
 
