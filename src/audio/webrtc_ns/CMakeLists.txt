@@ -52,7 +52,7 @@ else()
       set_source_files_properties(
         ${_ns_srcs}
         TARGET_DIRECTORY modules_sof
-        PROPERTIES COMPILE_OPTIONS "-Wno-double-promotion;-Wno-implicit-function-declaration;-Dmalloc=webrtc_ns_malloc;-Dcalloc=webrtc_ns_calloc;-Dfree=webrtc_ns_free"
+        PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_CURRENT_SOURCE_DIR}/webrtc_ns-mathdecl.h;-Wno-double-promotion;-Wno-implicit-function-declaration;-Dmalloc=webrtc_ns_malloc;-Dcalloc=webrtc_ns_calloc;-Dfree=webrtc_ns_free"
       )
     else()
       add_local_sources(sof webrtc_ns-webrtc.c webrtc_ns-shims.c)
@@ -66,7 +66,7 @@ else()
         "${SOF_WEBRTC_APM_SRC_DIR}/webrtc/modules/audio_processing/ns/ns_core.c"
         "${SOF_WEBRTC_APM_SRC_DIR}/webrtc/common_audio/fft4g.c"
         TARGET_DIRECTORY modules_sof
-        PROPERTIES COMPILE_OPTIONS "-Wno-double-promotion;-Wno-implicit-function-declaration;-Dmalloc=webrtc_ns_malloc;-Dcalloc=webrtc_ns_calloc;-Dfree=webrtc_ns_free"
+        PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_CURRENT_SOURCE_DIR}/webrtc_ns-mathdecl.h;-Wno-double-promotion;-Wno-implicit-function-declaration;-Dmalloc=webrtc_ns_malloc;-Dcalloc=webrtc_ns_calloc;-Dfree=webrtc_ns_free"
       )
     endif()
   endif()
