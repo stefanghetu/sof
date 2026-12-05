@@ -6,6 +6,7 @@
 //         Liam Girdwood <liam.r.girdwood@linux.intel.com>
 //         Keyon Jie <yang.jie@linux.intel.com>
 
+#include <sof/audio/sink_source_utils.h>
 #include <sof/audio/buffer.h>
 #include <sof/audio/component.h>
 #include <sof/audio/format.h>
@@ -142,6 +143,32 @@ static int tone_process(struct processing_module *mod,
 			struct sof_sink **sinks, int num_of_sinks)
 {
 	struct comp_data *cd = module_get_private_data(mod);
+	struct sof_source *source;
+	int i;
+
+	if (num_of_sources > 1) {
+		/*
+		 * An echo reference tone in passthrough may also be bound to a capture DAI that
+		 * only gives the reference chain a DAPM endpoint (as alh-copier.Loopback_Virtual
+		 * in sdw-amp-aec.conf). Pass through the source fed by a playback pipeline and
+		 * discard what the others hold, so their producers never block on a full queue.
+		 */
+		source = sources[0];
+		for (i = 0; i < num_of_sources; i++) {
+			struct comp_dev *prod =
+				comp_buffer_get_source_component(comp_buffer_get_from_source(sources[i]));
+
+			if (prod && prod->direction_set && prod->direction == SOF_IPC_STREAM_PLAYBACK) {
+				source = sources[i];
+				break;
+			}
+		}
+		for (i = 0; i < num_of_sources; i++)
+			if (sources[i] != source)
+				source_drop_data(sources[i], source_get_data_available(sources[i]));
+
+		return cd->tone_func(mod, sinks[0], source);
+	}
 
 	if (num_of_sources > 0)
 		return cd->tone_func(mod, sinks[0], sources[0]);
