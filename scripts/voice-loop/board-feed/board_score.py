@@ -9,7 +9,7 @@ est=AECMOSEstimator(D+"aecmos/Run_1663915512_Stage_0.onnx")
 rd=lambda p: sf.read(p,dtype="float64")[0]
 def offline(mic,far):
     np.clip(mic*32768,-32768,32767).astype("<i2").tofile("/tmp/_m5.raw"); np.clip(far*32768,-32768,32767).astype("<i2").tofile("/tmp/_f5.raw")
-    subprocess.run([M+"wo_fc2","float","none","0","0","1","/tmp/_m5.raw","/tmp/_f5.raw","/tmp/_o5.raw"],check=True,capture_output=True)
+    subprocess.run([M+"wo_fc2","float","float","0","0","1","/tmp/_m5.raw","/tmp/_f5.raw","/tmp/_o5.raw"],check=True,capture_output=True)
     o=np.fromfile("/tmp/_o5.raw","<i2").astype(float)/32768; return np.pad(o,(0,max(0,len(mic)-len(o))))[:len(mic)]
 rows={"mic":[],"offline (host, C paths)":[],"board (DSP)":[]}; lags=[]
 for n in range(24):
