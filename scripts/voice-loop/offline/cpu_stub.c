@@ -4,7 +4,11 @@
 static uint32_t has_cpu_feature(const int feature)
 {
 	(void)feature;
+#ifdef OFFLINE_C_ONLY	/* run the plain C paths, as the DSP does */
+	return 0;
+#else
 	return 1;
+#endif
 }
 uint32_t (*WebRtc_GetCPUInfo)(const int feature) = has_cpu_feature;
 uint32_t (*WebRtc_GetCPUInfoNoASM)(const int feature) = has_cpu_feature;
