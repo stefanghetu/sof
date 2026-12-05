@@ -1,0 +1,121 @@
+diff --git a/webrtc/modules/audio_processing/aec/aec_core.c b/webrtc/modules/audio_processing/aec/aec_core.c
+index fb75c53..93defb3 100644
+--- a/webrtc/modules/audio_processing/aec/aec_core.c
++++ b/webrtc/modules/audio_processing/aec/aec_core.c
+@@ -238,49 +238,68 @@ static void ScaleErrorSignal(AecCore* aec, float ef[2][PART_LEN1]) {
+ //  }
+ //}
+ 
++#ifndef AEC_CONSTRAIN_PER_BLOCK
++#define AEC_CONSTRAIN_PER_BLOCK 12  /* all partitions: the original behaviour */
++#endif
++
+ static void FilterAdaptation(AecCore* aec, float* fft, float ef[2][PART_LEN1]) {
+   int i, j;
+-  for (i = 0; i < aec->num_partitions; i++) {
++  const int np = aec->num_partitions;
++  const int k = AEC_CONSTRAIN_PER_BLOCK < np ? AEC_CONSTRAIN_PER_BLOCK : np;
++  const int first = aec->constrainIdx;
++  aec->constrainIdx = (first + k) % np;
++  for (i = 0; i < np; i++) {
+     int xPos = (i + aec->xfBufBlockPos) * (PART_LEN1);
+     int pos;
+     // Check for wrap
+-    if (i + aec->xfBufBlockPos >= aec->num_partitions) {
+-      xPos -= aec->num_partitions * PART_LEN1;
++    if (i + aec->xfBufBlockPos >= np) {
++      xPos -= np * PART_LEN1;
+     }
+ 
+     pos = i * PART_LEN1;
+ 
+     for (j = 0; j < PART_LEN; j++) {
+-
+-      fft[2 * j] = MulRe(aec->xfBuf[0][xPos + j],
+-                         -aec->xfBuf[1][xPos + j],
+-                         ef[0][j],
+-                         ef[1][j]);
+-      fft[2 * j + 1] = MulIm(aec->xfBuf[0][xPos + j],
+-                             -aec->xfBuf[1][xPos + j],
+-                             ef[0][j],
+-                             ef[1][j]);
++      fft[2 * j] = MulRe(aec->xfBuf[0][xPos + j], -aec->xfBuf[1][xPos + j], ef[0][j], ef[1][j]);
++      fft[2 * j + 1] = MulIm(aec->xfBuf[0][xPos + j], -aec->xfBuf[1][xPos + j], ef[0][j], ef[1][j]);
+     }
+-    fft[1] = MulRe(aec->xfBuf[0][xPos + PART_LEN],
+-                   -aec->xfBuf[1][xPos + PART_LEN],
+-                   ef[0][PART_LEN],
+-                   ef[1][PART_LEN]);
+-
+-    aec_rdft_inverse_128(fft);
+-    memset(fft + PART_LEN, 0, sizeof(float) * PART_LEN);
+-
+-    // fft scaling
+-    {
+-      float scale = 2.0f / PART_LEN2;
+-      for (j = 0; j < PART_LEN; j++) {
+-        fft[j] *= scale;
++    fft[1] = MulRe(aec->xfBuf[0][xPos + PART_LEN], -aec->xfBuf[1][xPos + PART_LEN],
++                   ef[0][PART_LEN], ef[1][PART_LEN]);
++
++    if (k >= np) {
++      /* constrain the gradient of every partition (original) */
++      aec_rdft_inverse_128(fft);
++      memset(fft + PART_LEN, 0, sizeof(float) * PART_LEN);
++      {
++        float scale = 2.0f / PART_LEN2;
++        for (j = 0; j < PART_LEN; j++) fft[j] *= scale;
+       }
++      aec_rdft_forward_128(fft);
++    } else if (((i - first + np) % np) < k) {
++      /* constrain the filter itself, gradient included, for k partitions per block */
++      fft[0] += aec->wfBuf[0][pos];
++      fft[1] += aec->wfBuf[0][pos + PART_LEN];
++      for (j = 1; j < PART_LEN; j++) {
++        fft[2 * j] += aec->wfBuf[0][pos + j];
++        fft[2 * j + 1] += aec->wfBuf[1][pos + j];
++      }
++      aec_rdft_inverse_128(fft);
++      memset(fft + PART_LEN, 0, sizeof(float) * PART_LEN);
++      {
++        float scale = 2.0f / PART_LEN2;
++        for (j = 0; j < PART_LEN; j++) fft[j] *= scale;
++      }
++      aec_rdft_forward_128(fft);
++      aec->wfBuf[0][pos] = fft[0];
++      aec->wfBuf[0][pos + PART_LEN] = fft[1];
++      for (j = 1; j < PART_LEN; j++) {
++        aec->wfBuf[0][pos + j] = fft[2 * j];
++        aec->wfBuf[1][pos + j] = fft[2 * j + 1];
++      }
++      continue;
+     }
+-    aec_rdft_forward_128(fft);
+-
++    /* unconstrained update */
+     aec->wfBuf[0][pos] += fft[0];
+     aec->wfBuf[0][pos + PART_LEN] += fft[1];
+-
+     for (j = 1; j < PART_LEN; j++) {
+       aec->wfBuf[0][pos + j] += fft[2 * j];
+       aec->wfBuf[1][pos + j] += fft[2 * j + 1];
+@@ -1653,6 +1672,7 @@ int WebRtcAec_InitAec(AecCore* aec, int sampFreq) {
+   aec->delay_quality_threshold = kDelayQualityThresholdMin;
+ 
+   aec->num_partitions = kNormalNumPartitions;
++  aec->constrainIdx = 0;
+ 
+   // Update the delay estimator with filter length.  We use half the
+   // |num_partitions| to take the echo path into account.  In practice we say
+diff --git a/webrtc/modules/audio_processing/aec/aec_core_internal.h b/webrtc/modules/audio_processing/aec/aec_core_internal.h
+index 18b675a..48bcb98 100644
+--- a/webrtc/modules/audio_processing/aec/aec_core_internal.h
++++ b/webrtc/modules/audio_processing/aec/aec_core_internal.h
+@@ -84,6 +84,7 @@ struct AecCore {
+   float hNs[PART_LEN1];
+   float hNlFbMin, hNlFbLocalMin;
+   float hNlXdAvgMin;
++  int constrainIdx;
+   int hNlNewMin, hNlMinCtr;
+   float overDrive, overDriveSm;
+   int nlp_mode;
