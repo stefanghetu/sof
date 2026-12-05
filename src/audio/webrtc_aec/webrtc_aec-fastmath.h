@@ -11,6 +11,25 @@
 
 #include <stdint.h>
 
+/*
+ * Zephyr's minimal libc math.h declares only sqrt(), and these sources are built with
+ * -Wno-implicit-function-declaration. Without prototypes a call such as powf(x, y) or log(x)
+ * is compiled as an implicit int function with its arguments promoted to double, so the
+ * suppressor gains and the overdrive came out as garbage. The definitions are the math shims.
+ */
+double log(double x);
+double log10(double x);
+double exp(double x);
+double sin(double x);
+double cos(double x);
+double floor(double x);
+double pow(double x, double y);
+float powf(float x, float y);
+float logf(float x);
+float log10f(float x);
+float expf(float x);
+float floorf(float x);
+
 static inline float aec_fast_sqrtf(float x)
 {
 	union { float f; uint32_t i; } u = { .f = x };
