@@ -114,3 +114,23 @@ Without echo the scores do not change. With echo plus a fan the double-talk STOI
 A double-talk-aware step size (large with far-end only, small in double talk) was tried first and did nothing: the AEC's own
 near-end flag never fires on these signals. At 16 kHz the AEC only processes 160-sample frames (80 samples compute to zero
 blocks), so its frame cannot be split into 5 ms halves to shorten the tick. `build.sh` takes `EXTRA_CFLAGS` for such builds.
+
+### Real-style data: the AEC Challenge synthetic set
+
+`fetch_aec_challenge.sh` downloads 24 clips (far end, mic with nonlinear echo, noise and double talk, clean near-end
+speech as the target) and Microsoft's AECMOS scorer; `aec_challenge_eval.py` scores the configurations. The plain C paths
+(`-DOFFLINE_C_ONLY`) are used, as on the DSP, with 2 filter partitions constrained per block.
+
+| config | echo MOS | degradation MOS | average | PESQ | STOI |
+| --- | --- | --- | --- | --- | --- |
+| mic, no processing | 2.16 | 4.08 | 3.12 | 1.19 | 0.765 |
+| linear AEC only | 2.71 | 3.73 | 3.22 | 1.24 | 0.799 |
+| AEC + suppressor, level 0 (board) | 3.89 | 2.93 | 3.41 | 1.35 | 0.689 |
+| AEC + suppressor, level 1 | 4.01 | 2.60 | 3.30 | 1.37 | 0.658 |
+| AEC + suppressor + NS | 3.85 | 2.94 | 3.40 | 1.26 | 0.579 |
+
+The suppressor removes most of the echo the filter leaves (echo MOS 2.71 to 3.89) and costs voice quality (degradation
+3.73 to 2.93); level 0 is the best average. A blend of the linear and suppressed outputs is worse than either end
+(0.5: 3.31, 0.75: 3.29, against 3.22 and 3.41). The AEC delay setting hardly matters between 0 and 20 ms (PESQ 1.31 to
+1.43, STOI 0.68), and 40 ms is worse. The NS adds nothing here and costs STOI. This set has more nonlinear echo and noise than
+the earlier scenarios, so ERLE is lower than the 54 dB measured there.
