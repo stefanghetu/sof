@@ -34,3 +34,28 @@ The normal topology `imx8-wm8960-aec` has the same route and the two-pin siggen.
 running through six playback start/stop cycles for 90 s, a capture that joins a running playback, a capture with no
 playback, and 120 s with five playbacks: every byte arrives, no xruns, no DSP faults. This feed test skips the HPF and the
 mic sample-rate converter, which the normal topology has.
+
+## Real device recordings (AEC Challenge test set, interspeech2021)
+
+8 clips per scenario (the first 20 s of each), recorded on real devices in real rooms, so the echo paths are real. Played to the
+board the same way (mic left, far end right) and scored with AECMOS using the matching talk type: far-end alone counts the echo
+MOS, near-end alone the degradation MOS, double talk both. Host simulation, C paths, suppression level 0.
+
+| config | far-end alone, echo | near-end alone, degradation | double talk echo / degradation / average |
+| --- | --- | --- | --- |
+| mic, nothing | 2.61 | 3.85 | 2.76 / 3.92 / 3.34 |
+| linear AEC, no NS | 3.28 | 3.85 | 3.12 / 3.58 / 3.35 |
+| linear AEC + NS | 2.34 | 3.98 | 3.05 / 3.53 / 3.29 |
+| AEC with suppressor, no NS | 3.62 | 3.83 | 3.99 / 3.02 / 3.50 |
+| AEC with suppressor + NS (the board config) | 3.29 | 3.96 | 4.02 / 3.07 / 3.55 |
+
+On the board (same clips): far-end alone 3.27, near-end alone 3.93, double talk 3.86 / 2.81 / 3.34. Far-end and near-end alone
+match the host. Double talk is about 0.2 below it (3.34 against 3.55, mean over 8 clips with a per-clip spread of 0.3): the
+host's own spread over the AEC frame phase is 0.08, the DSP's math shims, and a 16 kHz to 48 kHz to 16 kHz resample do not explain
+it, and the cause is not found.
+
+Two things the real recordings show that the synthetic clips did not:
+* with the suppressor the chain gains as much echo suppression in double talk as it loses in voice quality: the average is 3.34
+  for the unprocessed mic and for the board, 3.55 for the host;
+* the NS after the AEC lowers the far-end-alone echo score (3.62 to 3.29 with the suppressor, 3.28 to 2.34 on the linear AEC) and
+  raises the near-end-alone one (3.83 to 3.96).
