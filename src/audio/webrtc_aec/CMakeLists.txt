@@ -30,12 +30,7 @@ else()
     set(_clang_fp_flags "")
     set(_no_vectorize_flags "-fno-tree-vectorize;-fno-tree-slp-vectorize")
     if(CMAKE_C_COMPILER_ID MATCHES "Clang")
-      # No FP instructions where the FPU is off (as bt_codec). The i.MX8M HiFi4 runs the
-      # other float modules (NS, RNNoise) on its FPU, and soft-float AEC code calling the
-      # hard-float math shims (log, powf, sqrtf) passes their arguments in the wrong registers.
-      if(NOT CONFIG_FPU AND NOT CONFIG_IMX8M)
-        set(_clang_fp_flags "-Xclang;-target-feature;-Xclang;-fp")
-      endif()
+      set(_clang_fp_flags "-Xclang;-target-feature;-Xclang;-fp")
       set(_no_vectorize_flags "-fno-vectorize;-fno-slp-vectorize")
     endif()
 
