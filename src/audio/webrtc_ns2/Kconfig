@@ -66,4 +66,13 @@ config WEBRTC_NS2_VAD_THRESHOLD_PCT
 	  >= this value / 100.0. 50 is a good default; lower values increase
 	  sensitivity (more false positives), higher values reduce it.
 
+config WEBRTC_NS2_WET_PCT
+	int "Share of the RNNoise output in the result, in percent"
+	range 0 100
+	default 100
+	help
+	  The rest is the unprocessed input. RNNoise treats speech it finds in the residual echo, or a
+	  voice damaged by an echo canceller before it, as noise and cuts it: lowering this keeps more
+	  of the voice and removes less noise.
+
 endif # COMP_WEBRTC_NS2
