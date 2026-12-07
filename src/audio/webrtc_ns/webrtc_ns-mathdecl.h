@@ -11,11 +11,12 @@
 #ifndef WEBRTC_NS_MATHDECL_H
 #define WEBRTC_NS_MATHDECL_H
 
+double fabs(double x);
+float fabsf(float x);
 double exp(double x);
 double log(double x);
 double tanh(double x);
 double floor(double x);
-double pow(double x, double y);
 double sin(double x);
 double cos(double x);
 float expf(float x);
