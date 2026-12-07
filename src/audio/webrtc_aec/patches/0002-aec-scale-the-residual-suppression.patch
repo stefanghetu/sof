@@ -1,0 +1,20 @@
+From: Stefan Ghetu <stefanghetu9@gmail.com>
+Subject: [PATCH] aec: scale the residual echo suppression with AEC_NLP_STRENGTH_PCT
+
+Every suppression gain g becomes 1 - w * (1 - g). w = 0 leaves the adaptive filter only, 100 is the original.
+The default (macro unset) is the original behaviour.
+---
+diff --git a/webrtc/modules/audio_processing/aec/aec_core.c b/webrtc/modules/audio_processing/aec/aec_core.c
+--- a/webrtc/modules/audio_processing/aec/aec_core.c
++++ b/webrtc/modules/audio_processing/aec/aec_core.c
+@@ -300,6 +300,10 @@
+                (1 - WebRtcAec_weightCurve[i]) * hNl[i];
+     }
+     hNl[i] = powf(hNl[i], aec->overDriveSm * WebRtcAec_overDriveCurve[i]);
++#if defined(AEC_NLP_STRENGTH_PCT) && AEC_NLP_STRENGTH_PCT < 100
++    /* weaker suppression: 1 - w * (1 - gain); w = 0 leaves the adaptive filter only, 100 percent is the original */
++    hNl[i] = 1.0f - (AEC_NLP_STRENGTH_PCT / 100.0f) * (1.0f - hNl[i]);
++#endif
+ 
+     // Suppress error signal
+     efw[0][i] *= hNl[i];

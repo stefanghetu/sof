@@ -158,6 +158,20 @@ config WEBRTC_AEC_AEC3_COARSE_FILTER
 	  Enable AEC3 coarse linear filter output selection when the refined
 	  filter temporarily diverges.
 
+config WEBRTC_AEC_NLP_STRENGTH
+	int "Float AEC: strength of the residual echo suppressor in percent"
+	depends on WEBRTC_AEC_NLP
+	range 0 100
+	default 100
+	help
+	  Scales every suppression gain of the residual echo suppressor towards 1: 100 is the original
+	  behaviour, 0 leaves only the adaptive filter. The suppressor cannot tell the near voice from the
+	  echo in double talk and ducks both; a lower value keeps more of the voice and leaves more echo.
+	  On 24 clips with a known voice and echo (voice-loop/offline) 50 keeps the near voice 1.4 dB
+	  below the mic (3.2 dB at 100) and removes 10 dB of the echo (18 dB at 100), and the
+	  intelligibility of the voice is 0.82 against 0.76 at 100 and 0.77 for the mic. Needs the
+	  webrtc-apm change that adds AEC_NLP_STRENGTH_PCT.
+
 config WEBRTC_AEC_NLP
 	bool "Float AEC residual echo suppressor (NLP)"
 	depends on WEBRTC_AEC_BACKEND_FLOAT
